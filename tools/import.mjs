@@ -29,6 +29,8 @@ const knownRepos = new Set(existing.map((e) => repoKey(e.platform, e.data?.repo)
 const ignored = new Set((cfg.ignore || []).map(normalizeRepo));
 const isKnown = (platform, repo) => ignored.has(normalizeRepo(repo)) || knownRepos.has(repoKey(platform, repo));
 const usedSlugs = new Set(existing.map((e) => e.slug.toLowerCase())); // names are unique ignoring case
+// slug -> author of the existing entry: a clash with the same author is the same script at a moved repo URL
+const slugAuthors = new Map(existing.map((e) => [e.slug.toLowerCase(), String(e.data?.author || '').toLowerCase()]));
 // lines topics already linked from an entry, by topic id
 const knownTopics = new Set(existing.map((e) => String(e.data?.discussion || '').match(/llllllll\.co\/t\/(?:[^/]+\/)?(\d+)/)?.[1]).filter(Boolean));
 const today = new Date().toISOString().slice(0, 10);
@@ -55,6 +57,11 @@ function add({ name, repo, author, description, tags, requires, discussion, docs
   let slug = toName(name);
   if (usedSlugs.has(slug.toLowerCase()) && onNameClash === 'skip') {
     console.log(`  ? skipped ${repo}: name "${slug}" is already taken (same script at a new URL?)`);
+    return;
+  }
+  const sameAuthor = [owner, author].some((a) => a && String(a).toLowerCase().trim() === slugAuthors.get(slug.toLowerCase()));
+  if (usedSlugs.has(slug.toLowerCase()) && sameAuthor) {
+    console.log(`  ? skipped ${repo}: "${slug}" already exists by the same author (moved repo? add the old URL to import.ignore)`);
     return;
   }
   if (usedSlugs.has(slug.toLowerCase())) slug = toName(`${slug}-${owner}`);
