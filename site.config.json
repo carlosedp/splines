@@ -42,6 +42,7 @@
       }
     ],
     "ignore": [
+      "https://github.com/carlosedp/terrarium",
       "https://github.com/AndrewShike/wrms",
       "https://github.com/moapacha/sonde",
       "https://github.com/vicimity-dndrks/less_concepts",
