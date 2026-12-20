@@ -4,7 +4,7 @@ summary: Add effects like reverb, delay, saturation and more to any SuperCollide
 topic: mods
 authors:
   - carlosedp
-checked: 2026-11-11
+checked: 2026-12-17
 scripts:
   - fx
   - fx_tanh
@@ -29,6 +29,12 @@ scripts:
   - preFX
   - emplaitress
   - doubledecker
+  - householder
+  - shallows
+  - wilco
+  - harold
+  - longevity
+  - temper
 tags:
   - fx
 sources:
@@ -36,6 +42,8 @@ sources:
   - https://github.com/sixolet/fx
   - https://github.com/sonocircuit/fx
   - https://llllllll.co/t/prefx/75016
+  - https://github.com/vehka/fx/tree/v2
+  - https://github.com/glassgarden
 ---
 
 The [[fx]] mod adds **send** and **insert** effects to norns: reverb, delay,
@@ -73,7 +81,7 @@ You'll need norns with maiden open in a browser
 
 ## Which fx to install
 
-There are two versions of the fx framework. Both install into the folder `fx`,
+There are three versions of the fx framework. All install into the folder `fx`,
 so you can only have one at a time:
 
 - **[sixolet/fx](https://github.com/sixolet/fx)**, the original. This is what
@@ -84,13 +92,23 @@ so you can only have one at a time:
   **chained**, each with its own dry/wet. We recommend this version for most users.
   Get it from [the splines fork page]({{base}}/scripts/fx/forks/sonocircuit/fx/) until these changes
   are merged into sixolet/fx.
+- **[vehka/fx, branch `v2`](https://github.com/vehka/fx/tree/v2)**, a rewrite of
+  the framework as a full **rack**: four chained inserts, two send chains with
+  pre/post routing, the audio input and softcut as sources, a sidechain, presets
+  and a rack page. It's new, and still a branch rather than a release.
+  [What it adds](#fx-v2-the-rack) has the details. It needs norns 3.x for the softcut routing, and v1 effect mods keep working on it.
 
-**This guide describes the fork**, and it's the one to pick unless you have a
-reason not to. Where the original behaves differently, it says so. The full list
-of changes is [at the end](#what-sonocircuit-s-fork-changes).
+**Unless noted, this guide describes sonocircuit's fork**, which is a safe pick
+for most users. Where the original or the v2 rack behave differently, it says so.
+The full list of changes is [at the end](#what-sonocircuit-s-fork-changes).
 
-To switch from the original to the fork, delete `dust/code/fx` first. Effect
-mods look for a folder named `fx`, so keep that name.
+To switch between versions, delete `dust/code/fx` first. Effect mods look for a
+folder named `fx`, so keep that name. The v2 rack is the `v2` branch and
+`;install` takes the default branch, so install it over ssh instead:
+
+```sh
+cd ~/dust/code && git clone -b v2 https://github.com/vehka/fx
+```
 
 ## Your first effect in five minutes
 
@@ -200,7 +218,7 @@ so their order doesn't matter.
 
 ## Send levels
 
-**The fx mod has no send-level params.** The _sound source_ sets how much it
+**In sixolet's fx and the fork there are no send-level params** (the [v2 rack](#fx-v2-the-rack) has them). The _sound source_ sets how much it
 sends, so it has to support fx sends:
 
 - **nb voices and engines that support sends** have their own `send a` /
@@ -268,6 +286,68 @@ as an insert at 100% wet (dry/wet `0/100`), so that what you hear is either the
 live sound passing through or the frozen slice. Like fx_rele, it doesn't follow
 tempo changes; set its rate again after changing the tempo.
 
+## fx v2: the rack
+
+[vehka's v2](https://github.com/vehka/fx/tree/v2) keeps the idea (inserts and
+sends on top of any script) and rebuilds how it's routed and played. The
+sections above still apply to the basics: install effects, enable them, pick a
+slot. What changes:
+
+- **Four inserts in series**, each with its own dry/wet and **bypass**. Effects
+  fade in and out, and tails ring out when you remove or bypass one, so changing
+  the rack doesn't click.
+- **Send levels live in the rack.** Under **fx sends** there's a level tapped
+  from the engine output for each send, so sends work with *any* engine, not
+  only ones that write to `~sendA`/`~sendB`, plus a **return level**. Engines
+  that do write to the buses still can.
+- **Pre or post.** Each send is tapped before or after the inserts, and
+  returns before or after them. The usual parallel effect is pre tap, post
+  return. Post tap with pre return is a feedback loop; each send input has a
+  limiter, but bring levels up slowly. **a to send b** and **b to send a** chain
+  sends, for example a delay feeding a reverb.
+- **Audio input and softcut as sources.** **fx input** brings the audio input
+  into the rack, so inserts process it, without [preFX](#effects-on-the-audio-input).
+  On norns 3.x, **softcut: through rack** routes softcut through the inserts
+  too, which the other versions can't do. Softcut still records the engine
+  before the rack. Turn the norns monitor level down to hear only the processed
+  input.
+- **Sidechain and four mod values.** Pick a source (rack input, audio in, a
+  send, softcut) in **fx sidechain + mod**; effects that use it can duck on a
+  kick. The four mod values can be mapped to MIDI.
+- **Presets and racks.** Save per-effect presets, and whole-rack **scenes** that
+  hold which effect is where plus every setting. "Save as default" makes one the
+  starting point. **keep rack** keeps the rack running across script changes.
+- **Copies.** Load up to four copies of one effect.
+- **A rack page**, in SYSTEM → MODS → fx: the whole rack in signal order with
+  meters and CPU. E2 selects a row, E3 changes dry/wet or level, K3 bypasses,
+  K1+E2 moves an effect, K1+E3 scrolls through effects (release K1 to load) and
+  K1+K3 opens the row.
+- **Scripts can ask for a rack** from their `init` with `fx.request{...}`
+  (inserts, sends, params), guarded with `pcall(require, 'fx/lib/fx')` so it
+  works without the mod.
+
+It works the same from the effect's side: pick a slot, then use dry/wet for
+inserts. Slots in the params list are chosen with E3 then K3.
+
+**Writing effects for v2** can be a single SuperCollider file:
+
+```supercollider
+FxUnit.register(\mydelay, { |in, time = 0.3, fb = 0.4|
+    var local = LocalIn.ar(2) + in;
+    LocalOut.ar(DelayC.ar(local, 2, time) * fb);
+    local   // the wet signal
+}, (tail: 4, specs: (time: [0.01, 2, \exp, 0, 0.3, "s"], fb: [0, 0.95])));
+```
+
+The rack builds the params from the specs. Inside the function, `FxRack.key` and
+`FxRack.env` are the sidechain signal and its envelope, `FxRack.mod(n)` the mod
+values, and `FxRack.tempo` / `FxRack.beat` the clock. For option params,
+formatters or factory presets, describe the params in Lua with `fx.register{...}`.
+The [README](https://github.com/vehka/fx/blob/v2/README.md) and
+[design notes](https://github.com/vehka/fx/blob/v2/docs/DESIGN.md) cover it all.
+Effects written for the other versions (a `lib/mod.lua` with `fx:new{...}`) work
+unchanged.
+
 ## Choosing effects
 
 Here are some of the effects available for the fx mods. Install any of
@@ -314,6 +394,28 @@ them with `;install <repo>` from their page, then turn them on in SYSTEM → MOD
 | [[fx_grains]]                                                                   | Mutable Instruments Clouds with LFO/random modulation. Needs mi-UGens.                                                                                                                                           |
 | [[fx_miUGens]]                                                                  | seven Mutable-based effects in one mod: granular, texture, reverb with freeze, lowpass, µ-law crunch, cross/ring modulation and a resonator. Has its own mi-UGens installer.                                     |
 | [fx_beads](https://github.com/glassgarden/mi-UGens/tree/main/examples/fx_beads) | Mutable Instruments Beads, Clouds' successor: quality modes, freeze, randomness and a built-in reverb. An example in the glassgarden mi-UGens repo: copy it to `dust/code/fx_beads/`. Needs mi-UGens with Beads. |
+
+### Scripts that are also effects
+
+These are norns scripts on their own, with their own screen and engine, and they
+also register as effect mods, so you can put the same sound on any other script.
+Enable both **fx** and the effect in SYSTEM → MODS, restart, then set the
+**slot** in the effect's params group. Each also has a page in SYSTEM → MODS
+with its controls. They work with all three fx versions, and on the v2 rack they
+are native units. Settings go into the host script's PSETs, but each script load
+starts with the slot at `none`.
+
+| effect          | what it is                                                                                                                                         |
+| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [[householder]] | bucket brigade reverb: three modulated delay lines feeding each other through a Householder matrix. Halls, small rooms, spring-ish, and it can sing. |
+| [[shallows]]    | k-field modulator: random-step delay modulation (vibrato, chorus, flanger) into an envelope-driven low pass gate.                                  |
+| [[harold]]      | dark analogue BBD delay: each repeat goes through a compressor, tone stage and a filter that closes as it fades. Stereo, tape-like wobble. |
+| [[longevity]]   | one-band parametric EQ with tilt, from tone shaping to wah. Q self-oscillates into a VCO. |
+| [[wilco]]       | FM modulator/demodulator: your signal rides a carrier that a PLL tries to decode. A lo-fi radio link that breaks into crackle and whistles.        |
+| [[temper]]      | texture machine: a wet channel of reverb, delay and slip plus an always-listening micro-looper, all on one sample-rate CLOCK. |
+
+When run as a script they mute the norns monitor level, because the engine
+supplies the dry signal itself, and restore it when you leave.
 
 ### Experimental
 
