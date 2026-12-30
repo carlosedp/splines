@@ -2,13 +2,22 @@
 name: four
 platform: norns
 repo: https://github.com/Alejo-end/four
-author: Alejo-end
-description: A live stereo sampler and mangler for norns.
+author: Alejandro De Leon
+description: "A live sampler: record four stereo tracks from the input, then loop, stretch, grain, filter and send them to delay and reverb. Grid and MIDI optional."
 tags:
-  - uncategorized
-ai: unknown
-source: imported
-origin: github-search
-listing: indexed
+  - sampler
+  - looper
+  - granulator
+  - audio-fx
+  - live-sampling
+ai: assisted
+source: submitted
+listing: published
 added: 2026-12-14
+requires:
+  - grid
+  - midi
+  - audio-in
+  - osc
+license: GPL-3.0
 ---
