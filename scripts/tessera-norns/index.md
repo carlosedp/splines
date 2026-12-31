@@ -11,4 +11,5 @@ source: imported
 origin: github-search
 listing: indexed
 added: 2026-11-16
+status: gone
 ---
