@@ -16,6 +16,8 @@
     "dev": "node tools/build.mjs && node tools/serve.mjs --watch",
     "dev:all": "node tools/build.mjs --all && node tools/serve.mjs --watch --all",
     "invite": "node tools/invite.mjs",
+    "backup": "node tools/backup.mjs",
+    "backup:gui": "node tools/backup-gui.mjs",
     "new": "node tools/new-entry.mjs"
   },
   "engines": {

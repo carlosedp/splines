@@ -24,6 +24,8 @@ npm run build           # → dist/
 npm run serve           # → http://localhost:8080/ (plus basePath, if set)
 npm run dev:all         # local preview with indexed and declined entries too (never deploy it)
 npm run invite          # review list of authors to invite → invites.md (sends nothing)
+npm run backup -- D:/splines-archive   # private git archive of every script's repo; run again to update it (the folder is remembered)
+npm run backup:gui      # local page to run backups, browse the archive and restore scripts
 npm run new -- my-script   # scaffold scripts/my-script/index.md (--platform iii|crow|teletype)
 ```
 
@@ -43,6 +45,8 @@ tools/
   from-issue.mjs          submit/claim/optout issue form → entry (used by issue-entry.yml)
   invite.mjs              invitations to opt in for indexed entries: review list, --send, --sync
   health.mjs              follow moved repos, flag deleted/archived ones
+  backup.mjs              private archive of the scripts' git repos (never drops history)
+  backup-gui.mjs          local page for the archive: back up, browse, restore
   build.mjs               HTML pages, catalog.json, index.json, sitemap (pages in tools/site/)
   serve.mjs               local preview server
 site.config.json          title, URLs, forum/discourse, import sources

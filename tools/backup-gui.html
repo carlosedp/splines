@@ -1,0 +1,396 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>splines backup</title>
+<style nonce="{{nonce}}">
+:root {
+  --bg: #f6f4ef; --surface: #fff; --ink: #1b1a18; --muted: #6b675f; --line: #dcd8cf; --accent: #b84a0f; --accent-ink: #fff;
+  --ok: #2c7a3f; --warn: #8a5a00; --bad: #b3261e; --mono: ui-monospace, "Cascadia Mono", Menlo, Consolas, monospace;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #0b0b0b; --surface: #141414; --ink: #e9e7e1; --muted: #9a968d; --line: #2c2a28; --accent: #f08a4b; --accent-ink: #111; --ok: #7cc48a; --warn: #e2b44c; --bad: #ff8a80; color-scheme: dark; }
+}
+* { box-sizing: border-box; }
+a { color: var(--accent); }
+[hidden] { display: none !important; }
+body { margin: 0; height: 100vh; display: flex; flex-direction: column; background: var(--bg); color: var(--ink); font: 15px/1.5 system-ui, sans-serif; }
+header, .status { padding: 12px 16px; border-bottom: 1px solid var(--line); }
+header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+h1 { font: 600 18px/1.2 var(--mono); margin: 0; }
+h2 { font: 600 20px/1.2 var(--mono); margin: 0; overflow-wrap: anywhere; }
+.muted { color: var(--muted); } .ok { color: var(--ok); } .warn { color: var(--warn); } .bad { color: var(--bad); }
+.small { font-size: 13px; } .grow { flex: 1; } .path { overflow-wrap: anywhere; }
+button, input, select { font: inherit; color: inherit; background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 5px 10px; max-width: 100%; }
+button { cursor: pointer; } button:hover:not(:disabled) { border-color: var(--accent); } button:disabled { opacity: .5; cursor: default; }
+button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+progress { width: 100%; accent-color: var(--accent); }
+.status ul { margin: 6px 0 0; padding-left: 20px; max-height: 20vh; overflow: auto; overflow-wrap: anywhere; }
+main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(280px, 380px) 1fr; }
+main > section { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+#list-pane { border-right: 1px solid var(--line); }
+.bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 16px; border-bottom: 1px solid var(--line); }
+#search { flex: 1; min-width: 120px; }
+#list, #files { list-style: none; margin: 0; padding: 0; overflow: auto; }
+#list { flex: 1; }
+#list li { display: flex; align-items: center; gap: 10px; padding: 0 16px; border-bottom: 1px solid var(--line); }
+#list li.current { background: var(--surface); box-shadow: inset 3px 0 var(--accent); }
+#list li button { flex: 1; min-width: 0; text-align: left; background: none; border: 0; padding: 7px 0; }
+#list .name { font-family: var(--mono); overflow-wrap: anywhere; }
+#detail { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+#detail .bar { align-items: baseline; }
+#version { flex: 1; min-width: 180px; }
+.browser { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(160px, 260px) 1fr; }
+#files { border-right: 1px solid var(--line); }
+#files button { width: 100%; text-align: left; background: none; border: 0; border-radius: 0; padding: 4px 12px; font: 13px/1.4 var(--mono); overflow-wrap: anywhere; }
+#files button[aria-current] { background: var(--surface); color: var(--accent); }
+#view { min-width: 0; overflow: auto; padding: 12px 16px; }
+#view pre { margin: 8px 0 0; font: 13px/1.5 var(--mono); tab-size: 2; }
+#view img { display: block; max-width: 100%; margin-top: 8px; image-rendering: pixelated; }
+.empty { padding: 32px 16px; color: var(--muted); }
+dialog { width: min(520px, calc(100vw - 32px)); color: inherit; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 20px; }
+dialog::backdrop { background: #0008; }
+dialog label, dialog input { display: block; width: 100%; }
+dialog menu { display: flex; justify-content: flex-end; gap: 8px; margin: 16px 0 0; padding: 0; }
+#restore-log { max-height: 30vh; overflow: auto; overflow-wrap: anywhere; }
+@media (max-width: 760px) {
+  body { height: auto; }
+  main, .browser { grid-template-columns: 1fr; }
+  #list-pane, #files { border-right: 0; border-bottom: 1px solid var(--line); }
+  #list { max-height: 45vh; } #files { max-height: 30vh; }
+}
+</style>
+</head>
+<body>
+<header>
+  <h1>splines backup</h1>
+  <span id="summary" class="muted small path grow"></span>
+  <button id="backup-all" class="primary">Back up all</button>
+</header>
+<div class="status" id="status" role="status" hidden>
+  <div class="bar-row"><span id="status-text"></span> <button id="stop">Stop</button> <button id="dismiss">Hide</button></div>
+  <progress id="progress" aria-label="Backup progress"></progress>
+  <ul id="problems" class="small"></ul>
+</div>
+<main>
+  <section id="list-pane" aria-label="Scripts">
+    <div class="bar">
+      <input id="search" type="search" placeholder="Search name, author, description" aria-label="Search scripts">
+      <select id="filter" aria-label="Show">
+        <option value="all">All</option>
+        <option value="copy">Backed up</option>
+        <option value="none">No copy</option>
+        <option value="gone">Gone upstream</option>
+        <option value="left">Not in catalog</option>
+      </select>
+    </div>
+    <div class="bar">
+      <label><input type="checkbox" id="select-all"> <span id="selected"></span></label>
+      <span class="grow"></span>
+      <button id="backup-selected">Back up</button>
+      <button id="restore-selected">Restore…</button>
+    </div>
+    <ul id="list"></ul>
+  </section>
+  <section aria-label="Script">
+    <p class="empty" id="empty">Choose a script to look inside its backup.</p>
+    <div id="detail" hidden>
+      <div class="bar"><h2 id="d-name"></h2><span id="d-meta" class="muted small grow"></span></div>
+      <div class="bar" id="d-actions">
+        <select id="version" aria-label="Version"></select>
+        <button id="d-zip">Download zip</button>
+        <button id="d-restore">Restore…</button>
+        <button id="d-backup">Back up now</button>
+      </div>
+      <p class="empty" id="d-message" role="status"></p>
+      <div class="browser" id="browser"><ul id="files" aria-label="Files"></ul><div id="view"></div></div>
+    </div>
+  </section>
+</main>
+<dialog id="restore" aria-labelledby="restore-title">
+  <form id="restore-form">
+    <h2 id="restore-title"></h2>
+    <p class="muted small">Copies the latest archived version, with its git history, into a folder of its own inside this one. Existing folders are never overwritten. For an older version, use Download zip.</p>
+    <label for="folder">Folder</label>
+    <input id="folder" required spellcheck="false">
+    <div id="restore-log" class="small" role="status"></div>
+    <menu><button type="button" id="restore-close">Close</button><button class="primary" id="restore-go">Restore</button></menu>
+  </form>
+</dialog>
+<script nonce="{{nonce}}">
+const $ = (id) => document.getElementById(id);
+// script data is untrusted: only ever set as text
+const el = (tag, props = {}, ...children) => { const n = Object.assign(document.createElement(tag), props); n.append(...children); return n; };
+const api = async (path, body) => {
+  let r;
+  try {
+    r = await fetch(path, body && { method: 'POST', body: JSON.stringify(body) });
+  } catch {
+    throw new Error('The backup server is not running. Start it again with npm run backup:gui.');
+  }
+  if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || `Error ${r.status}`);
+  return r;
+};
+const get = async (path, params = {}) => (await api(`${path}?${new URLSearchParams(params)}`)).json();
+const post = async (path, body = {}) => (await api(path, body)).json();
+const day = (ms) => new Date(ms).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+const size = (b) => (b < 1024 ? `${b} B` : b < 1048576 ? `${(b / 1024).toFixed(1)} KB` : `${(b / 1048576).toFixed(1)} MB`);
+
+let scripts = [];
+let shown = [];
+let current = null; // open script's name
+let backupRunning = false;
+const selected = new Set();
+
+// --- list
+
+const FILTERS = { all: () => true, copy: (s) => s.backedUp, none: (s) => !s.backedUp, gone: (s) => s.gone, left: (s) => !s.inCatalog };
+
+function state(s) {
+  if (!s.backedUp) return [s.declined ? 'declined, not backed up' : 'no copy', s.declined ? 'muted' : 'bad'];
+  if (s.gone) return ['gone upstream, copy kept', 'warn'];
+  if (s.declined) return ['declined, old copy kept', 'warn'];
+  if (!s.inCatalog) return ['not in catalog, copy kept', 'warn'];
+  return [`backed up ${day(s.backedUp)}`, 'muted'];
+}
+
+function renderList() {
+  const words = $('search').value.toLowerCase().split(/\s+/).filter(Boolean);
+  shown = scripts.filter((s) => FILTERS[$('filter').value](s) && words.every((w) => `${s.name} ${s.author} ${s.description}`.toLowerCase().includes(w)));
+  $('list').replaceChildren(...shown.map((s) => {
+    const box = el('input', { type: 'checkbox', checked: selected.has(s.name), ariaLabel: `Select ${s.name}` });
+    box.onchange = () => { selected[box.checked ? 'add' : 'delete'](s.name); renderSelection(); };
+    const [text, cls] = state(s);
+    const open = el('button', { onclick: () => openScript(s.name) },
+      el('div', { className: 'name', textContent: s.name }),
+      el('div', { className: 'small' }, el('span', { className: 'muted', textContent: s.author ? `${s.author} · ` : '' }), el('span', { className: cls, textContent: text })));
+    const li = el('li', {}, box, open);
+    li.dataset.name = s.name;
+    li.classList.toggle('current', s.name === current);
+    return li;
+  }));
+  if (!shown.length) $('list').append(el('li', { className: 'empty', textContent: 'No scripts match.' }));
+  renderSelection();
+}
+
+function renderSelection() {
+  const n = selected.size;
+  $('selected').textContent = n ? `${n} selected` : `Select all ${shown.length}`;
+  const on = shown.filter((s) => selected.has(s.name)).length;
+  $('select-all').checked = on > 0 && on === shown.length;
+  $('select-all').indeterminate = n > 0 && !$('select-all').checked;
+  $('backup-selected').disabled = !n || backupRunning;
+  $('restore-selected').disabled = !n;
+  $('backup-all').disabled = backupRunning;
+  $('d-backup').disabled = backupRunning;
+}
+
+async function loadScripts() {
+  const data = await get('/api/scripts');
+  scripts = data.scripts;
+  $('folder').value ||= localStorage.getItem('restore-folder') || data.restoreTo;
+  $('summary').textContent = `${data.archive} · ${scripts.filter((s) => s.backedUp).length} scripts backed up`;
+  renderList();
+}
+
+// --- one script
+
+function message(text, bad) {
+  $('d-message').textContent = text;
+  $('d-message').classList.toggle('bad', Boolean(bad));
+  $('d-message').hidden = !text;
+  $('browser').hidden = Boolean(text);
+}
+
+async function openScript(name) {
+  current = name;
+  for (const li of $('list').children) li.classList.toggle('current', li.dataset.name === name);
+  const s = scripts.find((x) => x.name === name);
+  $('empty').hidden = true;
+  $('detail').hidden = false;
+  $('d-name').textContent = name;
+  $('d-meta').textContent = [s.author, s.platform, state(s)[0]].filter(Boolean).join(' · ');
+  $('d-backup').hidden = !s.inCatalog || s.declined;
+  for (const id of ['version', 'd-zip', 'd-restore']) $(id).hidden = !s.backedUp;
+  if (!s.backedUp) return message('There is no copy of this script in the archive.');
+  message('Loading…');
+  try {
+    const { url, versions } = await get('/api/versions', { name });
+    if (current !== name) return;
+    if (/^https:\/\//.test(url)) $('d-meta').append(' · ', el('a', { href: url, target: '_blank', rel: 'noreferrer', textContent: 'upstream' }));
+    const groups = new Map();
+    for (const v of versions) {
+      if (!groups.has(v.group)) groups.set(v.group, el('optgroup', { label: v.group }));
+      groups.get(v.group).append(el('option', { value: v.rev, textContent: `${v.label} (${v.date}, ${v.rev.slice(0, 7)})` }));
+    }
+    $('version').replaceChildren(...groups.values());
+    $('d-zip').disabled = !versions.length;
+    if (!versions.length) return message('The upstream repository was empty when it was backed up.');
+    await loadFiles();
+  } catch (err) {
+    if (current === name) message(err.message, true);
+  }
+}
+
+async function loadFiles() {
+  const name = current;
+  const rev = $('version').value;
+  const stale = () => current !== name || $('version').value !== rev;
+  try {
+    const list = await get('/api/files', { name, rev });
+    if (stale()) return;
+    $('files').replaceChildren(...list.map((f) => {
+      const b = el('button', { textContent: f.path, title: f.size === null ? 'submodule' : size(f.size) });
+      b.onclick = () => openFile(b, name, rev, f);
+      return el('li', {}, b);
+    }));
+    $('view').replaceChildren(el('p', { className: 'muted', textContent: `${list.length} files. Choose one to view it.` }));
+    message('');
+    const first = list.findIndex((f) => /^readme(\.|$)/i.test(f.path));
+    if (first >= 0) $('files').children[first].firstChild.click();
+  } catch (err) {
+    if (!stale()) message(err.message, true);
+  }
+}
+
+const IMAGES = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp' };
+let blobUrl = '';
+
+async function openFile(button, name, rev, f) {
+  for (const b of $('files').querySelectorAll('[aria-current]')) b.removeAttribute('aria-current');
+  button.setAttribute('aria-current', 'true');
+  const show = (...nodes) => button.isConnected && button.hasAttribute('aria-current') && $('view').replaceChildren(...nodes);
+  if (f.size === null) return show(el('p', { className: 'muted', textContent: 'This is a submodule: a link to another repository, whose contents are not in this backup.' }));
+  show(el('p', { className: 'muted', textContent: 'Loading…' }));
+  try {
+    const bytes = await (await api(`/api/file?${new URLSearchParams({ name, rev, path: f.path })}`)).arrayBuffer();
+    if (!button.isConnected || !button.hasAttribute('aria-current')) return;
+    URL.revokeObjectURL(blobUrl);
+    const image = IMAGES[f.path.split('.').pop().toLowerCase()];
+    blobUrl = URL.createObjectURL(new Blob([bytes], { type: image || 'application/octet-stream' }));
+    const top = el('div', { className: 'small' }, el('span', { className: 'muted', textContent: `${f.path} · ${size(f.size)} · ` }),
+      el('a', { href: blobUrl, download: f.path.split('/').pop(), textContent: 'Download file' }));
+    if (image) return show(top, el('img', { src: blobUrl, alt: f.path }));
+    if (new Uint8Array(bytes, 0, Math.min(8000, bytes.byteLength)).includes(0)) return show(top, el('p', { className: 'muted', textContent: 'Binary file, no preview.' }));
+    const cut = bytes.byteLength > 1e6;
+    show(top, ...(cut ? [el('p', { className: 'warn', textContent: 'Large file: only the first 1 MB is shown.' })] : []),
+      el('pre', { textContent: new TextDecoder().decode(cut ? bytes.slice(0, 1e6) : bytes) }));
+  } catch (err) {
+    show(el('p', { className: 'bad', textContent: err.message }));
+  }
+}
+
+// --- backup
+
+function showStatus(text, problems = [], job) {
+  $('status').hidden = false;
+  $('status-text').textContent = text;
+  $('problems').replaceChildren(...problems.map((p) => el('li', { textContent: p })));
+  $('progress').hidden = $('stop').hidden = !job?.running;
+  $('dismiss').hidden = Boolean(job?.running);
+  if (job) Object.assign($('progress'), { max: job.total, value: job.done });
+}
+
+function renderJob(job) {
+  const count = {};
+  const problems = [];
+  for (const [name, r] of Object.entries(job.results)) {
+    count[r.result] = (count[r.result] || 0) + 1;
+    if (r.result === 'failed' || r.result === 'gone') problems.push(`${r.result} ${name} ${r.detail}`);
+  }
+  if (job.error) problems.unshift(job.error);
+  const what = job.running ? (job.stopping ? 'Stopping after the current scripts' : 'Backing up') : job.done < job.total ? 'Backup stopped' : 'Backup finished';
+  const counts = Object.entries(count).map(([k, n]) => `${n} ${k}`).join(', ');
+  showStatus(`${what}: ${job.done} of ${job.total}${counts ? ` (${counts})` : ''}`, problems, job);
+  $('stop').disabled = job.stopping;
+}
+
+async function follow() {
+  backupRunning = true;
+  renderSelection();
+  try {
+    for (;;) {
+      const job = await get('/api/backup');
+      renderJob(job);
+      if (!job.running) break;
+      await new Promise((r) => setTimeout(r, 700));
+    }
+    await loadScripts();
+    if (current) openScript(current);
+  } catch (err) {
+    showStatus(err.message);
+  }
+  backupRunning = false;
+  renderSelection();
+}
+
+async function backup(names) {
+  try {
+    await post('/api/backup', { names });
+  } catch (err) {
+    return showStatus(err.message);
+  }
+  follow();
+}
+
+// --- restore
+
+let toRestore = [];
+
+function askRestore(names) {
+  toRestore = names;
+  $('restore-title').textContent = names.length === 1 ? `Restore ${names[0]}` : `Restore ${names.length} scripts`;
+  $('restore-log').replaceChildren();
+  $('restore-go').disabled = false;
+  $('restore').showModal();
+}
+
+$('restore-form').onsubmit = async (ev) => {
+  ev.preventDefault();
+  const folder = $('folder').value.trim();
+  const names = toRestore;
+  localStorage.setItem('restore-folder', folder);
+  $('restore-go').disabled = true;
+  const progress = el('p');
+  $('restore-log').replaceChildren(progress);
+  let ok = 0;
+  let last = '';
+  for (const [i, name] of names.entries()) {
+    if (!$('restore').open) return; // closed: stop after the current one
+    progress.textContent = `Restoring ${name} (${i + 1} of ${names.length})…`;
+    try {
+      last = (await post('/api/restore', { name, folder })).folder;
+      ok++;
+    } catch (err) {
+      $('restore-log').append(el('p', { className: 'bad', textContent: `${name}: ${err.message}` }));
+    }
+  }
+  progress.className = ok === names.length ? 'ok' : '';
+  progress.textContent = names.length === 1 ? (ok ? `Restored to ${last}` : 'Not restored.') : `Restored ${ok} of ${names.length} to ${folder}`;
+  $('restore-go').disabled = false;
+};
+
+$('search').oninput = $('filter').onchange = renderList;
+$('select-all').onchange = () => {
+  if ($('select-all').checked) for (const s of shown) selected.add(s.name);
+  else selected.clear();
+  renderList();
+};
+$('version').onchange = loadFiles;
+$('backup-all').onclick = () => backup();
+$('backup-selected').onclick = () => backup([...selected]);
+$('d-backup').onclick = () => backup([current]);
+$('restore-selected').onclick = () => askRestore([...selected]);
+$('d-restore').onclick = () => askRestore([current]);
+$('restore-close').onclick = () => $('restore').close();
+$('d-zip').onclick = () => { location.href = `/api/zip?${new URLSearchParams({ name: current, rev: $('version').value })}`; };
+$('stop').onclick = () => post('/api/stop').then(renderJob, (err) => showStatus(err.message));
+$('dismiss').onclick = () => { $('status').hidden = true; };
+
+loadScripts().then(async () => { if ((await get('/api/backup'))?.running) follow(); }).catch((err) => showStatus(err.message));
+</script>
+</body>
+</html>

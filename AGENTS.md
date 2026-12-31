@@ -31,6 +31,8 @@ npm run dev                 # build + serve --watch: rebuilds on changes (~1s) a
 npm run dev:all             # same, with indexed/declined entries too (build --all; local preview only, never deploy)
 npm run admin-index         # admin-data/unpublished.json: the admin view's index of unpublished entries (offline)
 npm run invite              # invites.md: indexed entries whose authors could be invited (sends nothing; --send/--sync need a token)
+npm run backup -- [folder]  # private bare-repo archive of every non-declined entry; incremental (--only a,b). The folder is remembered in .backup.json (git-ignored)
+npm run backup:gui -- [folder]  # local page on 127.0.0.1:8090: run backups, browse versions/files, download zips, restore
 npm run new -- <name> [--platform crow]   # scaffold an entry from templates/entry.md
 ```
 
@@ -53,6 +55,10 @@ tools/import.mjs          importers: maiden catalogs, awesome lists (incl. p3r7/
 tools/from-issue.mjs      [submit]/[claim]/[edit]/[optout] issue form → entry file + pr-body.md/comment.md (issue-entry.yml); field labels must match .github/ISSUE_TEMPLATE. A claim publishes (opt in), an edit changes a published entry's details (script pages link to it prefilled), an optout sets `listing: declined`
 tools/invite.mjs          opt-in invitations for indexed entries: invites.md review list (default), --send opens issues and records `invited`, --sync marks closed invitations declined (invite.yml, gated)
 tools/health.mjs          follows moved repos (rewrites `repo`), sets/clears `status` for gone/archived → health.md (health.yml)
+tools/backup.mjs          archives each entry's repo as <folder>/<name>.git; never prunes, and reflogs keep force-pushed history. Local only: never publish
+                          the archive (many repos have no license to redistribute). No LFS files, submodules or release downloads
+tools/archive.mjs         the archive's git operations (back up, list versions/files, zip, restore), shared by backup.mjs and the GUI
+tools/backup-gui.mjs      local server for backup-gui.html (one self-contained page, not part of the site). Localhost only, checks Host and Origin
 tools/build.mjs           build entry point: collects records, runs each page module, prunes dist/
 tools/site/               html.mjs (`html` escaping tag, raw, join), context.mjs (config, caches, constants), records.mjs,
                           markdown.mjs (README/notes renderer), components.mjs (card, badges, fork list), layout.mjs,
