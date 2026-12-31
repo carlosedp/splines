@@ -20,4 +20,5 @@ requires:
   - audio-in
   - osc
 license: GPL-3.0
+docs: https://alejo-end.github.io/four-site/
 ---
